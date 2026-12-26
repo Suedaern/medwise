@@ -22,6 +22,13 @@ import json
 import sqlite3
 import uuid
 import datetime
+import argparse
+
+parser = argparse.ArgumentParser(description="MEDWISE: medical image classification + LLM assistant")
+parser.add_argument("image", help="path to the medical image to classify")
+parser.add_argument("--prompt", default="What do you know about spider man?", help="question for the LLM assistant")
+parser.add_argument("--weights", default="swin_transformer_finetuned2.pth", help="fine-tuned Swin Transformer weights")
+args = parser.parse_args()
 
 image_transforms = transforms.Compose([
     transforms.Resize((384,384)), #görüntü boyutlarını sabitleme
@@ -47,7 +54,7 @@ print(device)
 
 # Model yapısını yeniden oluştur (aynı parametrelerle!)
 model = create_model('swin_base_patch4_window12_384', pretrained=False, num_classes=0)
-model.load_state_dict(torch.load('swin_transformer_finetuned2.pth', map_location=device), strict = True)
+model.load_state_dict(torch.load(args.weights, map_location=device), strict = True)
 model = model.to(device)
 model.eval()
 
@@ -83,17 +90,19 @@ def predict_single_image(model, image_path, transform, class_mapping, device=dev
         print(f"❌ Bu görsel hakkında yorum yapılamamaktadır (güven: %{max_prob*100:.1f}).")
         return None
 
-image_path = "C:\\Users\\sueda\\bitirme\\test\\chest_Xray_test\PNEUMONIA\\person21_virus_53.jpeg"  # Görsel yolu
+image_path = args.image
 disease = predict_single_image(model, image_path, image_transforms, label, device)
 
-url = "http://192.168.1.39:1234/v1/chat/completions"
+url = os.environ.get("LLM_API_URL")  # OpenAI-compatible chat completions endpoint
+if not url:
+    raise SystemExit("Set LLM_API_URL to your chat completions endpoint")
 
 headers = {
     "Content-Type": "application/json"
 }
 
 system_prompt = "You are a medical assistant who helps doctors make diagnoses based on patient complaints. Be detailed, concise, and in paragraphs. Don't repeat yourself. If the question is not medical, explain that you are only a medical assistant and can only answer questions about medical issues.say that 'I cannot answer questions that are not medical.'"
-prompt = "What do you know about spider man?"
+prompt = args.prompt
 
 payload = {
     "messages": [
